@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Clima Reynosa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ===== Parámetros (editar aquí) ===== */
+  /* Ciudad, coordenadas y refresco están en el bloque <script> (CONFIG) */
+  html, body { margin:0; padding:0; background:#000; overflow:hidden; }
+  #stage { position:absolute; left:0; top:0; width:384px; height:192px; }
+  .card {
+    box-sizing:border-box; width:384px; height:192px; padding:8px 12px 6px;
+    color:#F6F4F3; font-family:"Gilroy", "GT America", "Segoe UI", Roboto, Arial, sans-serif;
+    background:linear-gradient(160deg,#0C2F4F 0%,#0C2F4F 55%,#0A2740 100%);
+    position:relative; overflow:hidden;
+  }
+  .brand { position:absolute; left:0; bottom:0; width:100%; height:3px;
+           background:linear-gradient(90deg,#E62D45 0 22%,#4CBDD0 22% 62%,#0065B0 62% 100%); }
+  .logo { position:absolute; left:12px; top:7px; width:24px; height:24px; }
+  .city { color:#4CBDD0; text-align:center; font-weight:700; font-size:14px; letter-spacing:.2px; height:18px; line-height:18px; }
+  .now { display:flex; align-items:center; justify-content:space-between; height:62px; padding:0 6px; }
+  .temp { font-size:44px; font-weight:300; line-height:1; width:112px; }
+  .now .ico { width:54px; height:54px; }
+  .cond { width:112px; text-align:right; font-size:14px; font-weight:500; line-height:1.15; }
+  .stats { display:flex; justify-content:center; gap:18px; font-size:12px; height:20px; align-items:center; opacity:.92; }
+  .stats span { display:flex; align-items:center; gap:5px; }
+  .stats svg { width:13px; height:13px; }
+  .hours { display:flex; justify-content:space-between; border-top:1px solid rgba(76,189,208,.35);
+           margin-top:4px; padding-top:5px; height:60px; }
+  .h { flex:1; text-align:center; font-size:11px; }
+  .h .t { color:#50A7C9; font-size:10px; }
+  .h svg { width:26px; height:26px; display:block; margin:1px auto; }
+  .h .d { font-size:12px; font-weight:500; }
+  .status { position:absolute; right:8px; bottom:5px; font-size:8px; line-height:10px; opacity:.55; letter-spacing:.2px; }
+  .credit { position:absolute; left:8px; bottom:5px; font-size:8px; line-height:10px; opacity:.55; letter-spacing:.2px; }
+  .err { position:absolute; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
+         background:rgba(12,47,79,.95); text-align:center; font-size:13px; padding:0 20px; }
+  .err small { opacity:.7; margin-top:4px; font-size:10px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="card" id="card">
+    <div class="brand"></div>
+    <img class="logo" alt="Hospital 24/7 Las Fuentes" src="data:image/png;base64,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">
+    <div class="city" id="city">Reynosa</div>
+    <div class="status" id="status"></div>
+    <div class="now">
+      <div class="temp" id="temp">--°C</div>
+      <div class="ico" id="nowIco"></div>
+      <div class="cond" id="cond">Cargando…</div>
+    </div>
+    <div class="stats">
+      <span id="wind"></span><span id="hum"></span><span id="pres"></span>
+    </div>
+    <div class="hours" id="hours"></div>
+    <div class="credit">MET Norway</div>
+    <div class="err" id="err"><div>Clima no disponible</div><small id="errDet"></small></div>
+  </div>
+</div>
+
+<script>
+/* ===== CONFIG ===== */
+var CONFIG = {
+  ciudad: "Reynosa",
+  lat: 26.05,          // Reynosa, Tamaulipas (aprox.; MET admite máx. 4 decimales)
+  lon: -98.30,
+  zona: "America/Matamoros", // zona horaria de Reynosa
+  refrescoMin: 15,     // cada cuántos minutos actualiza
+  horasMostradas: 6
+};
+
+/* ===== Iconos SVG en línea (sin dependencias externas) ===== */
+var S = '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">';
+var ICON = {
+  sun: S+'<g stroke="#FFC21A" stroke-width="4" stroke-linecap="round"><path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/></g><circle cx="32" cy="32" r="12" fill="#FFC21A"/></svg>',
+  moon: S+'<path d="M40 8a24 24 0 1 0 16 38A20 20 0 0 1 40 8z" fill="#FFC21A"/><circle cx="50" cy="14" r="1.6" fill="#FFC21A"/><circle cx="56" cy="24" r="1.2" fill="#FFC21A"/></svg>',
+  cloud: S+'<path d="M18 48a12 12 0 0 1-1-24 16 16 0 0 1 30 4 10 10 0 0 1 0 20z" fill="#F6F4F3"/></svg>',
+  pcSun: S+'<circle cx="40" cy="22" r="11" fill="#FFC21A"/><path d="M16 52a11 11 0 0 1-1-22 14 14 0 0 1 27 3 9 9 0 0 1 0 19z" fill="#F6F4F3"/></svg>',
+  pcMoon: S+'<path d="M46 8a15 15 0 1 0 10 25A13 13 0 0 1 46 8z" fill="#FFC21A"/><path d="M16 52a11 11 0 0 1-1-22 14 14 0 0 1 27 3 9 9 0 0 1 0 19z" fill="#F6F4F3"/></svg>',
+  fog: S+'<path d="M18 36a11 11 0 0 1-1-22 14 14 0 0 1 27 3 9 9 0 0 1 0 19z" fill="#C5CCDA"/><g stroke="#C5CCDA" stroke-width="4" stroke-linecap="round"><path d="M12 46h40M18 54h32"/></g></svg>',
+  rain: S+'<path d="M18 38a11 11 0 0 1-1-22 14 14 0 0 1 27 3 9 9 0 0 1 0 19z" fill="#B8C2D6"/><g stroke="#4CBDD0" stroke-width="4" stroke-linecap="round"><path d="M22 46l-3 9M33 46l-3 9M44 46l-3 9"/></g></svg>',
+  snow: S+'<path d="M18 38a11 11 0 0 1-1-22 14 14 0 0 1 27 3 9 9 0 0 1 0 19z" fill="#D5DBE8"/><g fill="#fff"><circle cx="22" cy="49" r="3"/><circle cx="33" cy="53" r="3"/><circle cx="44" cy="49" r="3"/></g></svg>',
+  storm: S+'<path d="M18 36a11 11 0 0 1-1-22 14 14 0 0 1 27 3 9 9 0 0 1 0 19z" fill="#8E99B3"/><path d="M34 36l-8 12h7l-4 12 12-15h-8z" fill="#FFC21A"/></svg>',
+  wind: '<svg viewBox="0 0 24 24" fill="none" stroke="#4CBDD0" stroke-width="2" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/></svg>',
+  drop: '<svg viewBox="0 0 24 24" fill="none" stroke="#4CBDD0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
+  lluvia: '<svg viewBox="0 0 24 24" fill="none" stroke="#4CBDD0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.5 1.5A3.5 3.5 0 0 1 17 15"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/></svg>',
+  gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="#4CBDD0" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-4M12 7v1"/></svg>'
+};
+
+/* Símbolo MET Norway (symbol_code) -> texto + icono */
+function simbolo(code){
+  var dia = !/_night$/.test(code);
+  var b = String(code || "").replace(/_(day|night|polartwilight)$/, "");
+  if (b.indexOf("thunder") >= 0) return ["Tormenta","storm"];
+  if (b.indexOf("snow") >= 0 || b.indexOf("sleet") >= 0) return ["Nieve","snow"];
+  if (b.indexOf("rain") >= 0 || b.indexOf("shower") >= 0){
+    return [b.indexOf("light")===0 ? "Lluvia ligera" : (b.indexOf("heavy")===0 ? "Lluvia fuerte" : "Lluvia"), "rain"];
+  }
+  if (b === "clearsky") return ["Despejado", dia?"sun":"moon"];
+  if (b === "fair") return ["Mayormente despejado", dia?"sun":"moon"];
+  if (b === "partlycloudy") return ["Parcialmente nublado", dia?"pcSun":"pcMoon"];
+  if (b === "cloudy") return ["Nublado","cloud"];
+  if (b === "fog") return ["Niebla","fog"];
+  return ["--","cloud"];
+}
+
+function $(id){ return document.getElementById(id); }
+function R(n){ return Math.round(n); }
+
+/* Hora local de la ciudad (Reynosa) a partir de una hora UTC ISO */
+function horaLocal(iso){
+  var d = new Date(iso);
+  try {
+    return new Intl.DateTimeFormat("es-MX", {hour:"2-digit", minute:"2-digit", hour12:false,
+                                             timeZone: CONFIG.zona}).format(d);
+  } catch(e){
+    var hh = d.getHours(), mm = d.getMinutes();
+    return (hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;
+  }
+}
+
+function simboloDe(entry){
+  var dd = entry.data;
+  var n = dd.next_1_hours || dd.next_6_hours || dd.next_12_hours;
+  return n && n.summary ? n.summary.symbol_code : "";
+}
+
+function pintar(d){
+  var ts = d.properties.timeseries;
+  var a = ts[0], det = a.data.instant.details;
+  var info = simbolo(simboloDe(a));
+  $("city").textContent = CONFIG.ciudad;
+  $("temp").textContent = R(det.air_temperature) + "°C";
+  $("nowIco").innerHTML = ICON[info[1]];
+  $("cond").textContent = info[0];
+  $("wind").innerHTML = ICON.wind + R(det.wind_speed*3.6) + " km/h";
+  $("hum").innerHTML  = ICON.drop + R(det.relative_humidity) + "%";
+  var n1 = a.data.next_1_hours, mm = n1 && n1.details ? n1.details.precipitation_amount : null;
+  $("pres").innerHTML = ICON.lluvia + "Lluvia " + (mm === null || mm === undefined ? "--" : (Math.round(mm*10)/10) + " mm");
+
+  var html = "";
+  for (var k=1; k<=CONFIG.horasMostradas; k++){
+    var e = ts[k]; if (!e) break;
+    var inf = simbolo(simboloDe(e));
+    html += '<div class="h"><div class="t">'+horaLocal(e.time)+'</div>'+ICON[inf[1]]+
+            '<div class="d">'+R(e.data.instant.details.air_temperature)+'°C</div></div>';
+  }
+  $("hours").innerHTML = html;
+  $("err").style.display = "none";
+  var upd = (d.properties.meta && d.properties.meta.updated_at) || a.time;
+  $("status").textContent = "act. " + horaLocal(upd);
+}
+
+function error(msg){
+  $("errDet").textContent = msg;
+  $("err").style.display = "flex";
+}
+
+function cargar(){
+  var url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat="+CONFIG.lat+"&lon="+CONFIG.lon;
+  var x = new XMLHttpRequest();
+  x.open("GET", url, true);
+  x.timeout = 15000;
+  x.onload = function(){
+    if (x.status !== 200) {
+      if ($("temp").textContent === "--°C") error("Servicio respondió " + x.status);
+      return;
+    }
+    try { pintar(JSON.parse(x.responseText)); }
+    catch(e){ if ($("temp").textContent === "--°C") error("Datos no válidos"); }
+  };
+  x.onerror = x.ontimeout = function(){
+    /* Si ya había datos, se conservan; solo se avisa si nunca cargó */
+    if ($("temp").textContent === "--°C") error("Sin conexión a internet / dominio bloqueado");
+  };
+  x.send();
+}
+
+/* Tamaño fijo 384x192: no se escala ni cubre el resto de la pantalla */
+cargar();
+setInterval(cargar, CONFIG.refrescoMin*60*1000);
+</script>
+</body>
+</html>

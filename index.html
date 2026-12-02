@@ -17,7 +17,6 @@
   }
   .brand { position:absolute; left:0; bottom:0; width:100%; height:3px;
            background:linear-gradient(90deg,#E62D45 0 22%,#4CBDD0 22% 62%,#0065B0 62% 100%); }
-  .sens { font-size:11px; font-weight:400; line-height:1.2; margin-top:3px; color:#50A7C9; }
   .mm { font-size:10px; font-weight:400; line-height:1.25; margin-top:4px; color:#50A7C9; }
   .city { color:#4CBDD0; text-align:center; font-weight:700; font-size:14px; letter-spacing:.2px; height:18px; line-height:18px; }
   .now { display:flex; align-items:center; justify-content:space-between; height:62px; padding:0 6px; }
@@ -47,7 +46,7 @@
     <div class="city" id="city">Reynosa</div>
     <div class="status" id="status"></div>
     <div class="now">
-      <div class="temp"><div id="temp">--°C</div><div class="sens" id="sens"></div></div>
+      <div class="temp" id="temp">--°C</div>
       <div class="ico" id="nowIco"></div>
       <div class="cond"><div id="cond">Cargando…</div><div class="mm" id="mm"></div></div>
     </div>
@@ -134,8 +133,6 @@ function pintar(d){
   $("city").textContent = CONFIG.ciudad;
   $("temp").textContent = R(det.air_temperature) + "°C";
   $("nowIco").innerHTML = ICON[info[1]];
-  var ap = det.apparent_air_temperature;
-  $("sens").textContent = (typeof ap === "number" && isFinite(ap)) ? "Sensación " + R(ap) + "°C" : "";
   var mx = -99, mn = 99, t0 = new Date(a.time).getTime(), prev = t0;
   for (var q=0; q<ts.length; q++){
     var tq = new Date(ts[q].time).getTime();
@@ -169,7 +166,7 @@ function error(msg){
 }
 
 function cargar(){
-  var url = "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat="+CONFIG.lat+"&lon="+CONFIG.lon;
+  var url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat="+CONFIG.lat+"&lon="+CONFIG.lon;
   var x = new XMLHttpRequest();
   x.open("GET", url, true);
   x.timeout = 15000;

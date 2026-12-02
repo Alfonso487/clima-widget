@@ -118,24 +118,38 @@ var CONFIG = {
   lon: -98.30,
   zona: "America/Matamoros",  // zona horaria de Reynosa
   refrescoMin: 15,            // cada cuántos minutos se actualizan los datos
-  animaciones: true,          // true = animaciones suaves; false = pantalla estática (si el T40 va lento)
+  animaciones: true,          // true = animaciones suaves; false = pantalla estática (si la pantalla va lenta)
+  vientoMinKmh: 20,           // la ventana de Viento aparece solo con este viento (km/h) o más
   rotar: true,                // false = se queda siempre en la primera vista de la lista
   /* Vistas que se alternan, en orden. seg = segundos en pantalla.
      solo:"reco" = la vista aparece solo si hay algo que decir (siempre hay consejos; con alertas de clima van primero).
      Vistas disponibles: principal, viento, reco (Dr. HLF). También existen "arco" y "lluvia" (desactivadas: agréguelas a la lista para activarlas) */
   vistas: [
-    { id:"principal", seg:30 },
-    { id:"viento",    seg:30 },
-    { id:"reco",      seg:30, solo:"reco" }
+    { id:"principal", seg:20 },
+    { id:"viento",    seg:20, solo:"viento" },   /* solo aparece si hay viento notable (vientoMinKmh) */
+    { id:"reco",      seg:20, solo:"reco" }
   ],
-  /* Umbrales de avisos y recomendaciones: PROPUESTOS por el desarrollador, no son políticas del hospital.
-     Los textos de las recomendaciones están en la función recomendaciones(). Editar a conveniencia. */
+  /* Umbrales configurables de avisos. Los textos de las recomendaciones están en la función recomendaciones(). */
   umbralCalorModeradoC: 30,   // °C: "Día caluroso"
   umbralCalorC: 35,           // °C: "Calor intenso"
   umbralCalorExtremoC: 38,    // °C: "Calor extremo"
   umbralFrescoC: 15,          // °C o menos: "Ambiente fresco"
   umbralFrioC: 10,            // °C o menos: "Frío"
+  umbralFrioIntensoC: 5,      // °C o menos: "Frío intenso"
+  umbralBajoCeroC: 0,         // °C o menos: "Bajo cero"
   umbralLluviaMm: 0.3,        // mm/h para avisar lluvia próxima
+  /* Tips sobre el hospital (título, mensaje). Edítelos o agregue más; se muestran con el logo. */
+  tipsHospital: [
+    ["Hospital 24/7 Las Fuentes", "Estamos para atenderle a cualquier hora."],
+    ["Tu hospital de confianza", "Atención médica integral."],
+    ["Servicio de urgencias", "24/7: listos y cerca de usted."],
+    ["Médicos especialistas", "Cubrimos sus necesidades."],
+    ["Siempre disponibles", "Para atender su llamado."],
+    ["Servicios integrales", "Tecnología avanzada y atención personalizada."],
+    ["Especialidades", "Pediatría, Ginecología, Urología, Nutrición y más."],
+    ["Gracias por su visita", "Hospital 24/7 Las Fuentes · Reynosa."]
+  ],
+
   umbralVientoKmh: 40         // km/h para "Viento fuerte"
 };
 /* Prueba: agregar ?vista=arco (o principal, viento, lluvia, reco) a la URL para ver solo esa vista */
@@ -251,7 +265,7 @@ function cielo(noche, f){
   for (var i=0;i<K.length-1;i++) if (f <= K[i+1][0]){ var t=(f-K[i][0])/(K[i+1][0]-K[i][0]); return ['#0C2F4F', mix(K[i][1],K[i+1][1],t)]; }
   return ['#0C2F4F', K[K.length-1][1]];
 }
-/* Color de la temperatura (umbrales propuestos) */
+/* Color de la temperatura */
 function tcol(t){ return t>=35 ? '#FF6B5A' : t>=30 ? '#FFC21A' : t<=17 ? '#8FDDEA' : '#4CBDD0'; }
 
 /* ===================== Movimiento ligero del ícono principal ===================== */
@@ -408,7 +422,7 @@ function vPrincipal(D){
 
 
 /* ===================== Dr. HLF: recomendaciones según clima, hora, día y viento =====================
-   Reglas y textos PROPUESTOS (editables): son consejos generales, no indicaciones médicas ni política del hospital.
+   Reglas y textos editables: consejos generales.
    - "alertas": avisos por clima (calor intenso, lluvia, tormenta, viento fuerte, frío, niebla). Van primero.
    - "pool": consejos y datos variados (saludo por hora, día de la semana, luz del día, cambios de temperatura,
      humedad, viento moderado, cielo). En cada visita a la vista se muestran otros distintos. */
@@ -426,7 +440,7 @@ var RECO_ICON = {
 };
 var _recoN = -2;   /* avanza en cada visita a la vista, para variar los consejos */
 function recomendaciones(D, by, t0){
-  var al = [], pool = [], t = D.a.det.air_temperature, ph = fase(), ahora = partes(Date.now()), h = ahora.h, dow = ahora.dow;
+  var al = [], pool = [], t = R(D.a.det.air_temperature),  /* redondeada: lo que se ve en pantalla coincide con el aviso */  ph = fase(), ahora = partes(Date.now()), h = ahora.h, dow = ahora.dow;
   /* ---- Alertas por clima ---- */
   if (t >= CONFIG.umbralCalorExtremoC) al.push({ k:"termo", t:"Calor extremo", m:"Temperatura muy alta. Procure permanecer en la sombra.", c:"#FF8A7A" });
   else if (t >= CONFIG.umbralCalorC) al.push({ k:"termo", t:"Calor intenso", m:"Temperatura alta. Se recomienda buscar la sombra.", c:"#FF8A7A" });
@@ -437,7 +451,9 @@ function recomendaciones(D, by, t0){
   else if (pronto > 0) al.push({ k:"paraguas", t:"Posible lluvia", m:"Podría llover en ~"+pronto+" h. Considere llevar paraguas.", c:"#7FD3E2" });
   if (D.kmh >= CONFIG.umbralVientoKmh) al.push({ k:"viento", t:"Viento fuerte", m:"Rachas intensas en áreas abiertas.", c:"#FFD25A" });
   if (D.info[1] === "fog") al.push({ k:"viento", t:"Niebla", m:"Hay poca visibilidad en la zona.", c:"#BFE3F5" });
-  if (t <= CONFIG.umbralFrioC) al.push({ k:"frio", t:"Frío", m:"Conviene abrigarse bien al salir.", c:"#BFE3F5" });
+  if (t <= CONFIG.umbralBajoCeroC) al.push({ k:"frio", t:"Bajo cero", m:"Temperatura de "+R(t)+"°. Abríguese muy bien al salir.", c:"#9ED8F5" });
+  else if (t <= CONFIG.umbralFrioIntensoC) al.push({ k:"frio", t:"Frío intenso", m:"Temperatura muy baja. Abríguese bien al salir.", c:"#A9DCF7" });
+  else if (t <= CONFIG.umbralFrioC) al.push({ k:"frio", t:"Frío", m:"Conviene abrigarse bien al salir.", c:"#BFE3F5" });
   else if (t <= CONFIG.umbralFrescoC) al.push({ k:"frio", t:"Ambiente fresco", m:"Una chamarra ligera le vendrá bien.", c:"#BFE3F5" });
 
   /* ---- Consejos y datos variados ---- */
@@ -463,11 +479,11 @@ function recomendaciones(D, by, t0){
   if (D.hum >= 85) pool.push({ k:"cloud", t:"Ambiente húmedo", m:"La humedad está en "+R(D.hum)+"%.", c:C });
   else if (D.hum <= 30) pool.push({ k:"sun", t:"Aire seco", m:"La humedad está baja: "+R(D.hum)+"%.", c:C });
   if (D.kmh >= 20 && D.kmh < CONFIG.umbralVientoKmh) pool.push({ k:"viento", t:"Día ventoso", m:"Viento del "+PTO[idxViento(D.dir)]+" a "+R(D.kmh)+" km/h.", c:"#FFD25A" });
-  if (D.info[1] === "sun" && t > CONFIG.umbralFrescoC && t < CONFIG.umbralCalorModeradoC) pool.push({ k:"sun", t:"Cielo despejado", m:"Hoy tenemos un día despejado en Reynosa.", c:C });
+  if (D.info[1] === "sun" && t > CONFIG.umbralFrescoC && t < CONFIG.umbralCalorModeradoC) pool.push({ k:"sun", t:"Cielo despejado", m:"Día despejado en Reynosa.", c:C });
   if (D.info[1] === "cloud") pool.push({ k:"cloud", t:"Cielo nublado", m:"Hoy el sol no pega directo.", c:C });
   if (t >= CONFIG.umbralCalorModeradoC && t < CONFIG.umbralCalorC) pool.push({ k:"termo", t:"Día caluroso", m:"Temperatura de "+R(t)+"° en Reynosa.", c:"#FFD25A" });
   else if (t >= 26 && t < CONFIG.umbralCalorModeradoC) pool.push({ k:"termo", t:"Día cálido", m:"Ambiente cálido en Reynosa.", c:C });
-  pool.push({ k:"cruz", t:"Hospital 24/7 Las Fuentes", m:"Estamos para atenderle a cualquier hora.", c:C });
+  (CONFIG.tipsHospital || []).forEach(function(x){ pool.push({ k:"cruz", t:x[0], m:x[1], c:C }); });
   return { alertas: al, pool: pool };
 }
 function elegirReco(R2, n){
@@ -483,11 +499,12 @@ function vReco(D){
   if (!p) return "";
   var big = RECO_ICON[p.k] || ICON[p.k] || "";
   var esAviso = D.reco.alertas && D.reco.alertas.indexOf(p) >= 0;
-  return titulo(esAviso ? 'Aviso de Dr. HLF' : 'Tips de Dr. HLF', true) +
-    (esAviso ? '<div class="pulso" style="background:radial-gradient(circle,'+p.c+' 0%,rgba(0,0,0,0) 68%)"></div>' : '') +
-    '<div class="ic ri k_'+p.k+'" style="position:absolute;left:26px;top:52px;width:88px;height:88px">' + big + '</div>' +
-    '<div style="position:absolute;left:132px;right:16px;top:'+(q ? 42 : 54)+'px">' +
-      '<div class="rt1" style="font-size:19px;font-weight:700;color:'+p.c+';line-height:1.1">'+p.t+'</div>' +
+  var dy = esAviso ? -12 : 0;   /* los avisos no llevan título: el contenido sube y queda centrado */
+  return (esAviso ? '' : titulo('Tips', true)) +
+    (esAviso ? '<div class="pulso" style="top:'+(40+dy)+'px;background:radial-gradient(circle,'+p.c+' 0%,rgba(0,0,0,0) 68%)"></div>' : '') +
+    '<div class="ic ri k_'+p.k+'" style="position:absolute;left:26px;top:'+(52+dy)+'px;width:88px;height:88px">' + big + '</div>' +
+    '<div style="position:absolute;left:132px;right:16px;top:'+((q ? 42 : 54)+dy)+'px">' +
+      '<div class="rt1" style="font-size:'+(p.t.length > 18 ? 16 : 19)+'px;font-weight:700;color:'+p.c+';line-height:1.1">'+p.t+'</div>' +
       '<div class="rt2" style="font-size:14px;line-height:1.25;margin-top:5px;color:#F6F4F3">'+p.m+'</div>' +
       (q ? '<div class="rt3" style="margin-top:9px;padding-top:6px;border-top:1px solid rgba(255,255,255,.2)"><div style="font-size:12px;font-weight:700;color:'+q.c+'">'+q.t+'</div><div style="font-size:12px;line-height:1.2;margin-top:2px;color:#E4F6F9">'+q.m+'</div></div>' : '') +
     '</div>';
@@ -593,6 +610,7 @@ function minuto(){
 function habilitada(v){
   if (!VISTAS[v.id]) return false;
   if (v.id !== "principal" && !_listo) return false;
+  if (v.solo === "viento") return !!(_D && _D.kmh >= CONFIG.vientoMinKmh);
   if (v.solo === "reco") return !!(_D && _D.reco && (_D.reco.alertas.length || _D.reco.pool.length));
   return true;
 }

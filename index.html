@@ -9,6 +9,9 @@
   /* Ciudad, coordenadas y refresco están en el bloque <script> (CONFIG) */
   html, body { margin:0; padding:0; background:#000; overflow:hidden; }
   #stage { position:absolute; left:0; top:0; width:384px; height:192px; }
+  @keyframes entra { from { opacity:0; } to { opacity:1; } }
+  .card { animation: entra .6s ease-out; }
+  .now .ico svg { overflow:visible; }
   .card {
     box-sizing:border-box; width:384px; height:192px; padding:8px 12px 6px;
     color:#F6F4F3; font-family:"Gilroy", "GT America", "Segoe UI", Roboto, Arial, sans-serif;
@@ -48,7 +51,7 @@
     <div class="now">
       <div class="temp" id="temp">--°C</div>
       <div class="ico" id="nowIco"></div>
-      <div class="cond"><div id="cond">Cargando…</div><div class="mm" id="mm"></div></div>
+      <div class="cond"><div id="cond">Cargando…</div></div>
     </div>
     <div class="stats">
       <span id="wind"></span><span id="hum"></span><span id="pres"></span>
@@ -120,6 +123,94 @@ function horaLocal(iso){
   }
 }
 
+
+/* ===== Movimiento ligero (solo el ícono principal) ===== */
+var REDUCIR = false;
+try { REDUCIR = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch(e){}
+function pulso(attr, vals, dur){ return '<animate attributeName="'+attr+'" values="'+vals+'" dur="'+dur+'" repeatCount="indefinite"/>'; }
+function mover(vals, dur){ return '<animateTransform attributeName="transform" type="translate" values="'+vals+'" dur="'+dur+'" repeatCount="indefinite"/>'; }
+function animar(k, svg){
+  if (k === "sun")  return svg.replace('r="12" fill="#FFC21A"/>', 'r="12" fill="#FFC21A">'+pulso("r","12;14;12","3s")+'</circle>').replace('stroke-linecap="round"><path', 'stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="14s" repeatCount="indefinite"/><path');
+  if (k === "moon") return svg.replace('<circle cx="50" cy="14" r="1.6" fill="#FFC21A"/>', '<circle cx="50" cy="14" r="1.6" fill="#FFC21A">'+pulso("opacity","1;.1;1","1.5s")+'</circle>')
+                              .replace('<circle cx="56" cy="24" r="1.2" fill="#FFC21A"/>', '<circle cx="56" cy="24" r="1.2" fill="#FFC21A">'+pulso("opacity","1;.1;1","2s")+'</circle>');
+  if (k === "cloud") return svg.replace('fill="#F6F4F3"/>', 'fill="#F6F4F3">'+mover("-6 0;6 0;-6 0","5s")+'</path>');
+  if (k === "pcSun") return svg.replace('r="11" fill="#FFC21A"/>', 'r="11" fill="#FFC21A">'+pulso("r","11;13.5;11","3s")+'</circle>')
+                               .replace('fill="#F6F4F3"/>', 'fill="#F6F4F3">'+mover("-6 0;6 0;-6 0","5s")+'</path>');
+  if (k === "pcMoon") return svg.replace('fill="#F6F4F3"/>', 'fill="#F6F4F3">'+mover("-6 0;6 0;-6 0","5s")+'</path>');
+  if (k === "rain") return svg.replace('stroke-linecap="round"><path d="M22 46', 'stroke-linecap="round">'+mover("0 -4;0 7","0.8s")+pulso("opacity","0;1;0","0.8s")+'<path d="M22 46');
+  if (k === "storm") return svg.replace('fill="#FFC21A"/></svg>', 'fill="#FFC21A">'+pulso("opacity","1;.15;1;1;.3;1;1","2.4s")+'</path></svg>');
+  return svg;
+}
+
+/* ===== Arco solar: el sol se posiciona según la hora real de Reynosa ===== */
+/* Amanecer/atardecer calculados localmente (ecuación solar, sin servicios externos) */
+function horasSol(){
+  var lat = CONFIG.lat, lon = CONFIG.lon, rad = Math.PI/180;
+  var y, m, d;
+  try {
+    var p = new Intl.DateTimeFormat("en-CA", {timeZone: CONFIG.zona, year:"numeric", month:"2-digit", day:"2-digit"}).formatToParts(new Date());
+    for (var i=0;i<p.length;i++){ if(p[i].type==="year") y=+p[i].value; if(p[i].type==="month") m=+p[i].value; if(p[i].type==="day") d=+p[i].value; }
+  } catch(e){}
+  if (!y){ var t = new Date(); y=t.getFullYear(); m=t.getMonth()+1; d=t.getDate(); }
+  var jd = Date.UTC(y, m-1, d, 12, 0, 0)/86400000 + 2440587.5;
+  var n = Math.round(jd - 2451545.0);   /* día juliano del mediodía UTC de la fecha local */
+  var Js = n - lon/360;
+  var M = (357.5291 + 0.98560028*Js) % 360;
+  var C = 1.9148*Math.sin(M*rad) + 0.02*Math.sin(2*M*rad) + 0.0003*Math.sin(3*M*rad);
+  var L = (M + C + 180 + 102.9372) % 360;
+  var Jt = 2451545.0 + Js + 0.0053*Math.sin(M*rad) - 0.0069*Math.sin(2*L*rad);
+  var dec = Math.asin(Math.sin(L*rad)*Math.sin(23.4397*rad));
+  var cw = (Math.sin(-0.833*rad) - Math.sin(lat*rad)*Math.sin(dec)) / (Math.cos(lat*rad)*Math.cos(dec));
+  if (cw < -1 || cw > 1) return null;
+  var w = Math.acos(cw)/rad;
+  var aMs = function(J){ return (J - 2440587.5)*86400000; };
+  return { sale: aMs(Jt - w/360), pone: aMs(Jt + w/360) };
+}
+function fraccionDia(){
+  var h = horasSol(); if (!h) return 0.5;
+  var f = (Date.now() - h.sale) / (h.pone - h.sale);
+  return Math.max(0, Math.min(1, f));
+}
+function moverSol(){
+  var el = $("arcoSol"), rec = $("arcoRec"); if (!el || !rec) return;
+  var f = fraccionDia(), a = Math.PI*f;
+  var x = 32 - 26*Math.cos(a), y = 46 - 26*Math.sin(a);
+  el.setAttribute("transform", "translate(" + (x-32).toFixed(2) + " " + (y-32).toFixed(2) + ")");
+  rec.setAttribute("stroke-dasharray", (f*100).toFixed(2) + " 200");
+}
+function arcoHTML(){
+  return S +
+   '<defs><radialGradient id="aGl" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFC21A" stop-opacity=".55"/><stop offset="1" stop-color="#FFC21A" stop-opacity="0"/></radialGradient>' +
+   '<radialGradient id="aGd" cx="38%" cy="34%" r="80%"><stop offset="0" stop-color="#FFE06B"/><stop offset=".6" stop-color="#FFC21A"/><stop offset="1" stop-color="#FFA11A"/></radialGradient>' +
+   '<clipPath id="aHz"><rect x="-30" y="-30" width="124" height="76.6"/></clipPath></defs>' +
+   '<path d="M6 46A26 26 0 0 1 58 46" fill="none" stroke="#4CBDD0" stroke-width="2" stroke-dasharray="1 4.5" stroke-linecap="round" opacity=".7"/>' +
+   '<path id="arcoRec" d="M6 46A26 26 0 0 1 58 46" pathLength="100" fill="none" stroke="#FFC21A" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0 200" opacity=".85"/>' +
+   '<path d="M2 46H62" stroke="#4CBDD0" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>' +
+   '<path d="M18 54H46" stroke="#4CBDD0" stroke-width="2" stroke-linecap="round" opacity=".4"/>' +
+   '<g clip-path="url(#aHz)"><g id="arcoSol" transform="translate(0 0)">' +
+   '<circle cx="32" cy="32" r="15" fill="url(#aGl)"/>' +
+   '<g stroke="#FFC21A" stroke-width="2.6" stroke-linecap="round"><path d="M32 18.5v3.5M32 42v3.5M18.5 32h3.5M42 32h3.5M22.4 22.4l2.5 2.5M39.1 39.1l2.5 2.5M22.4 41.6l2.5-2.5M39.1 24.9l2.5-2.5"/>' +
+   (REDUCIR ? '' : '<animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="20s" repeatCount="indefinite"/>') +
+   '</g><circle cx="32" cy="32" r="7.5" fill="url(#aGd)"/></g></g></svg>';
+}
+setInterval(moverSol, 60000);   /* el sol avanza solo, sin redibujar nada */
+
+var _icoKey = null;
+function ponerIcono(k){
+  /* Solo se redibuja si cambia el ícono: la animación no se reinicia ni parpadea al actualizar */
+  if (_icoKey === k) return;
+  _icoKey = k;
+  if (k === "sun"){ $("nowIco").innerHTML = arcoHTML(); moverSol(); return; }
+  $("nowIco").innerHTML = REDUCIR ? ICON[k] : animar(k, ICON[k]);
+}
+
+/* Dirección DE DONDE viene el viento (MET: wind_from_direction, grados) -> punto cardinal */
+function puntoViento(grados, kmh){
+  if (typeof grados !== "number" || isNaN(grados)) return "";
+  if (kmh < 2) return " · Calma";
+  var P = ["N","NE","E","SE","S","SO","O","NO"];
+  return " · del " + P[Math.round((((grados % 360) + 360) % 360) / 45) % 8];
+}
 function simboloDe(entry){
   var dd = entry.data;
   var n = dd.next_1_hours || dd.next_6_hours || dd.next_12_hours;
@@ -132,17 +223,9 @@ function pintar(d){
   var info = simbolo(simboloDe(a));
   $("city").textContent = CONFIG.ciudad;
   $("temp").textContent = R(det.air_temperature) + "°C";
-  $("nowIco").innerHTML = ICON[info[1]];
-  var mx = -99, mn = 99, t0 = new Date(a.time).getTime(), prev = t0;
-  for (var q=0; q<ts.length; q++){
-    var tq = new Date(ts[q].time).getTime();
-    if (tq - t0 > 24*3600*1000 || tq - prev > 3600*1000) break;
-    var v = ts[q].data.instant.details.air_temperature;
-    if (v > mx) mx = v; if (v < mn) mn = v; prev = tq;
-  }
-  $("mm").innerHTML = "Próx. 24 h<br>Máx " + R(mx) + "° · Mín " + R(mn) + "°";
+  ponerIcono(info[1]);
   $("cond").textContent = info[0];
-  $("wind").innerHTML = ICON.wind + R(det.wind_speed*3.6) + " km/h";
+  $("wind").innerHTML = ICON.wind + R(det.wind_speed*3.6) + " km/h" + puntoViento(det.wind_from_direction, det.wind_speed*3.6);
   $("hum").innerHTML  = ICON.drop + R(det.relative_humidity) + "%";
   var n1 = a.data.next_1_hours, mm = n1 && n1.details ? n1.details.precipitation_amount : null;
   $("pres").innerHTML = ICON.lluvia + "Lluvia " + (mm === null || mm === undefined ? "--" : (Math.round(mm*10)/10) + " mm");

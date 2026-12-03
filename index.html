@@ -1,8 +1,17 @@
 <!DOCTYPE html>
+<!--
+  Widget de clima y mensajes - Hospital 24/7 Las Fuentes
+  © 2026 Hospital 24/7 Las Fuentes (Sistemas HLF). Todos los derechos reservados.
+  Diseño, código, textos y composición visual son obra protegida. Queda prohibida su copia, modificación,
+  distribución o uso sin autorización por escrito del titular.
+  Datos meteorológicos: MET Norway (api.met.no), CC BY 4.0.
+-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <title>Clima Reynosa</title>
+<meta name="author" content="Hospital 24/7 Las Fuentes - Sistemas HLF">
+<meta name="copyright" content="© 2026 Hospital 24/7 Las Fuentes. Todos los derechos reservados.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   /* Tamaño fijo 384x192. Ciudad, vistas y umbrales se configuran en el bloque <script> (CONFIG) */
@@ -129,6 +138,9 @@ var CONFIG = {
   lon: -98.30,
   zona: "America/Matamoros",  // zona horaria de Reynosa
   refrescoMin: 15,            // cada cuántos minutos se actualizan los datos
+  recargaAuto: true,          // true = la página se recarga sola (a la hora indicada y si pasa mucho tiempo sin datos); solo recarga si la página responde
+  recargaHora: 3,             // hora local (0-23) de la recarga diaria; así se toman las versiones nuevas del archivo
+  recargaSinDatosMin: 60,     // si pasan estos minutos sin poder actualizar el clima, se intenta recargar la página
   animaciones: true,          // true = animaciones suaves; false = pantalla estática (si la pantalla va lenta)
   vientoMinKmh: 20,           // la ventana de Viento aparece solo con este viento (km/h) o más
   barraAvance: true,          // true = el color avanza poco a poco durante el día o la noche; false = barra siempre al 100 %
@@ -138,7 +150,7 @@ var CONFIG = {
      Vistas disponibles: principal, viento, reco (Dr. HLF). También existen "arco" y "lluvia" (desactivadas: agréguelas a la lista para activarlas) */
   vistas: [
     { id:"principal", seg:20 },
-    { id:"viento",    seg:20, solo:"viento" },   /* solo aparece si hay viento notable (vientoMinKmh) */
+    { id:"viento",    seg:10, solo:"viento" },   /* solo aparece si hay viento notable (vientoMinKmh) */
     { id:"reco",      seg:20, solo:"reco" }
   ],
   /* Umbrales configurables de avisos. Los textos de las recomendaciones están en la función recomendaciones(). */
@@ -541,10 +553,14 @@ function elegirReco(R2, n){
   var a = R2.alertas, p = R2.pool, out = [];
   if (!a.length && R2.especial) return [R2.especial];   /* día especial: solo el mensaje por fecha (si hay alerta de clima, esa va primero) */
   if (a.length) { out.push(a[0]); out.push(a[1] || p[((n % p.length) + p.length) % p.length]); }
-  else { var i0 = ((n % p.length) + p.length) % p.length; out.push(p[i0]); if (p.length > 1) out.push(p[(i0+1) % p.length]); }
+  else { var i0 = (((n >> 1) % p.length) + p.length) % p.length;   /* cada visita avanza un mensaje: todos salen por turno */ out.push(p[i0]); if (p.length > 1) out.push(p[(i0+1) % p.length]); }
   if (!a.length){
     /* Si toca un tip del hospital, la ventana muestra solo tips del hospital (con logo) y sin crédito de MET Norway */
-    var hosp = p.filter(function(x){ return x.k === "cruz"; }), x0 = out[0] && out[0].k === "cruz" ? out[0] : (out[1] && out[1].k === "cruz" ? out[1] : null);
+    var hosp = p.filter(function(x){ return x.k === "cruz"; }), x0 = out[0] && out[0].k === "cruz" ? out[0] : null;
+    if (!x0 && out[1] && out[1].k === "cruz"){   /* mensaje de clima/hora: no se pierde; se empareja con otro de clima (si hay) */
+      var nc = p.filter(function(y){ return y.k !== "cruz" && y !== out[0]; });
+      out = nc.length ? [out[0], nc[(Math.abs(n) >> 1) % nc.length]] : [out[0]];
+    }
     if (x0){
       /* En cada ventana del hospital aparece el nombre: o es el primer mensaje, o va como segundo */
       var esN = function(y){ return /^Hospital 24\/7/i.test(y.t); }, k = Math.abs(n) >> 1;
@@ -754,16 +770,38 @@ function cargar(){
   x.open("GET", url, true);
   x.timeout = 15000;
   x.onload = function(){
-    if (x.status !== 200){ if (!_listo) error("Servicio respondió " + x.status); return; }
-    try { pintar(JSON.parse(x.responseText)); }
-    catch(e){ if (!_listo) error("Datos no válidos"); }
+    if (x.status !== 200){ if (!_listo) { error("Servicio respondió " + x.status); reintentar(); } return; }
+    try { pintar(JSON.parse(x.responseText)); _ultOk = Date.now(); }
+    catch(e){ if (!_listo) { error("Datos no válidos"); reintentar(); } }
   };
   x.onerror = x.ontimeout = function(){
     /* Si ya había datos, se conservan; solo se avisa si nunca cargó */
-    if (!_listo) error("Sin conexión a internet / dominio bloqueado");
+    if (!_listo) { error("Sin conexión a internet / dominio bloqueado"); reintentar(); }
   };
   x.send();
 }
+
+/* Mientras nunca haya cargado, reintenta cada minuto (no espera a la siguiente actualización) */
+var _reint = null, _ultOk = 0, _inicio = Date.now();
+function reintentar(){ if (_reint) return; _reint = setTimeout(function(){ _reint = null; cargar(); }, 60000); }
+
+/* Recarga automática: una vez al día y si pasa mucho tiempo sin datos. Antes de recargar comprueba que la página responda,
+   para no dejar la pantalla en blanco si el servidor está apagado. */
+function recargar(){
+  try {
+    var q = new XMLHttpRequest(); q.open("GET", location.href.split("#")[0], true); q.timeout = 10000;
+    q.onload = function(){ if (q.status === 200) location.reload(); };
+    q.send();
+  } catch(e){}
+}
+function vigilar(){
+  if (!CONFIG.recargaAuto) return;
+  var ahora = Date.now();
+  var sinDatos = ahora - (_ultOk || _inicio) > CONFIG.recargaSinDatosMin*60000;
+  var diaria = partes(ahora).h === CONFIG.recargaHora && ahora - _inicio > 2*3600*1000;   /* evita recargar en bucle dentro de esa hora */
+  if (sinDatos || diaria) recargar();
+}
+setInterval(vigilar, 60000);
 
 /* Tamaño fijo 384x192: no se escala ni cubre el resto de la pantalla */
 cargar();
